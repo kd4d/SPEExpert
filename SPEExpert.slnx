@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="SpeEmulator/SpeEmulator.csproj" />
+  <Project Path="SPEExpert.Tests/SPEExpert.Tests.csproj" />
+  <Project Path="SPEExpert/SPEExpert.csproj" />
+</Solution>
