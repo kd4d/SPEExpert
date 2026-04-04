@@ -16,10 +16,11 @@ namespace SPEExpert.MyModel
         public string SerialPort { get; set; } = "COM1";
         public int BaudRate { get; set; } = 9600;
         public int ReconnectDelayMs { get; set; } = 5000;
-        public bool TcpSupported { get; set; }
+        public bool TcpSupported { get; set; } = true;
         public bool SerialSupported { get; set; } = true;
         public bool WolSupported { get; set; }
         public bool SkipDeviceWakeup { get; set; }
+        public bool DisableControlsOnDisconnect { get; set; } = true;
 
         public int PollingIntervalRxMs { get; set; } = 500;
         public int PollingIntervalTxMs { get; set; } = 250;

@@ -10,7 +10,7 @@ namespace SPEExpert.MyModel.Internal
     internal interface ISpeConnection : IDisposable
     {
         event Action<string>? DataReceived;
-        event Action<PluginConnectionState, PluginConnectionState>? ConnectionStateChanged;
+        event Action<PluginConnectionState>? ConnectionStateChanged;
 
         PluginConnectionState ConnectionState { get; }
         bool IsConnected { get; }

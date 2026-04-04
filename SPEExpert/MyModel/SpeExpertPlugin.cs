@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using PgTg.AMP;
@@ -17,7 +18,7 @@ namespace SPEExpert.MyModel
         Manufacturer = "SPE",
         Capability = PluginCapability.Amplifier,
         Description = "SPE Expert amplifier (serial). See README.md and Docs/SPE_PROTOCOL.md.",
-        UiSections = PluginUiSection.Serial | PluginUiSection.Reconnect)]
+        UiSections = PluginUiSection.Tcp | PluginUiSection.Serial | PluginUiSection.Reconnect)]
     public class SpeExpertPlugin : IAmplifierPlugin
     {
         public const string PluginId = "spe.spe-expert";
@@ -30,6 +31,8 @@ namespace SPEExpert.MyModel
         private SpeStatusTracker? _statusTracker;
         private SpeExpertConfiguration? _config;
 
+        private PluginConnectionState _lastConnectionState = PluginConnectionState.Disconnected;
+        private bool _disableControlsOnDisconnect = true;
         private bool _stopped;
         private bool _disposed;
 
@@ -44,15 +47,22 @@ namespace SPEExpert.MyModel
             Capability = PluginCapability.Amplifier,
             Description = "SPE Expert amplifier (serial). See README.md and Docs/SPE_PROTOCOL.md.",
             ConfigurationType = typeof(SpeExpertConfiguration),
-            UiSections = PluginUiSection.Serial | PluginUiSection.Reconnect
+            UiSections = PluginUiSection.Tcp | PluginUiSection.Serial | PluginUiSection.Reconnect
         };
 
         public PluginConnectionState ConnectionState => _connection?.ConnectionState ?? PluginConnectionState.Disconnected;
 
         public double MeterDisplayMaxPower => SpeConstants.MeterDisplayMaxPower;
 
+        /// <summary>
+        /// Set <c>"DisableControlsOnDisconnect": false</c> in plugin JSON if the UI should stay
+        /// enabled when disconnected (same pattern as PgTgSamplePlugins SampleAmp).
+        /// </summary>
+        public bool DisableControlsOnDisconnect => _disableControlsOnDisconnect;
+
         public event EventHandler<PluginConnectionStateChangedEventArgs>? ConnectionStateChanged;
         public event EventHandler<MeterDataEventArgs>? MeterDataAvailable;
+        public event EventHandler? DeviceDataChanged;
 
         #endregion
 
@@ -81,6 +91,8 @@ namespace SPEExpert.MyModel
                 SerialPort = configuration.SerialPort,
                 BaudRate = configuration.BaudRate
             };
+
+            _disableControlsOnDisconnect = _config.DisableControlsOnDisconnect;
 
             if (_config.ConnectionType != PluginConnectionType.Serial)
             {
@@ -130,9 +142,9 @@ namespace SPEExpert.MyModel
                 Logger.LogInfo(ModuleName, "Plugin started");
         }
 
-        public async Task StopAsync()
+        public Task StopAsync()
         {
-            if (_stopped) return;
+            if (_stopped) return Task.CompletedTask;
 
             Logger.LogInfo(ModuleName, "Stopping plugin");
 
@@ -150,7 +162,7 @@ namespace SPEExpert.MyModel
 
             _stopped = true;
             Logger.LogInfo(ModuleName, "Plugin stopped");
-            await Task.CompletedTask;
+            return Task.CompletedTask;
         }
 
         public void Dispose()
@@ -185,20 +197,32 @@ namespace SPEExpert.MyModel
 
         #region IDevicePlugin Wakeup/Shutdown
 
-        public Task WakeupDeviceAsync()
+        public async Task WakeupDeviceAsync()
         {
-            if (_connection?.IsConnected == true)
+            if (_connection?.IsConnected == true && _commandQueue != null)
             {
-                _connection.Send(SpeProtocol.StatusPoll);
-                Logger.LogVerbose(ModuleName, "WakeupDeviceAsync: status poll");
+                Logger.LogInfo(ModuleName, "WakeupDeviceAsync: device refresh (status poll)");
+                await _commandQueue.InitializeDeviceAsync();
             }
-            return Task.CompletedTask;
         }
 
         public Task ShutdownDeviceAsync()
         {
             return Task.CompletedTask;
         }
+
+        #endregion
+
+        #region IDevicePlugin Device Control
+
+        public Dictionary<string, object> GetDeviceData()
+        {
+            return _statusTracker?.GetDeviceData() ?? new Dictionary<string, object>();
+        }
+
+        // GetDeviceControlDefinition / SendDeviceCommand — use IDevicePlugin defaults (null / false).
+        // SPE uses binary frames; SampleAmp-style LED definitions are not applicable without a
+        // documented text command mapping.
 
         #endregion
 
@@ -211,7 +235,8 @@ namespace SPEExpert.MyModel
 
         public void SendPriorityCommand(AmpCommand command)
         {
-            _commandQueue?.SendPriorityCommand(command);
+            if (_commandQueue == null || _statusTracker == null) return;
+            _commandQueue.SendPriorityCommand(command, _statusTracker.AmpState);
         }
 
         public void SetFrequencyKhz(int frequencyKhz)
@@ -221,8 +246,11 @@ namespace SPEExpert.MyModel
 
         public void SetRadioConnected(bool connected)
         {
-            if (!connected)
-                Logger.LogVerbose(ModuleName, "Radio disconnected (SPE software PTT not wired; use hardware interlock if needed)");
+            if (!connected && _commandQueue != null)
+            {
+                _commandQueue.ForceReleasesPtt();
+                Logger.LogVerbose(ModuleName, "Radio disconnected (SPE uses hardware PTT; safety hook invoked)");
+            }
         }
 
         public void SetOperateMode(bool operate)
@@ -258,13 +286,17 @@ namespace SPEExpert.MyModel
                 var status = _statusTracker.GetAmplifierStatus();
                 status.WhatChanged = AmplifierStatusChange.General;
                 StatusChanged?.Invoke(this, new AmplifierStatusEventArgs(status, PluginId));
+
+                DeviceDataChanged?.Invoke(this, EventArgs.Empty);
             }
 
             RaiseMeterDataEvent();
         }
 
-        private void OnConnectionStateChanged(PluginConnectionState previous, PluginConnectionState state)
+        private void OnConnectionStateChanged(PluginConnectionState state)
         {
+            var previous = _lastConnectionState;
+            _lastConnectionState = state;
             ConnectionStateChanged?.Invoke(this, new PluginConnectionStateChangedEventArgs(previous, state));
 
             if (state == PluginConnectionState.Connected)

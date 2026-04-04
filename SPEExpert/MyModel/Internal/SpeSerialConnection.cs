@@ -30,7 +30,7 @@ namespace SPEExpert.MyModel.Internal
         private readonly List<byte> _rxBuffer = new(512);
 
         public event Action<string>? DataReceived;
-        public event Action<PluginConnectionState, PluginConnectionState>? ConnectionStateChanged;
+        public event Action<PluginConnectionState>? ConnectionStateChanged;
 
         public PluginConnectionState ConnectionState { get; private set; } = PluginConnectionState.Disconnected;
 
@@ -268,9 +268,8 @@ namespace SPEExpert.MyModel.Internal
         {
             if (ConnectionState != state)
             {
-                var previous = ConnectionState;
                 ConnectionState = state;
-                ConnectionStateChanged?.Invoke(previous, state);
+                ConnectionStateChanged?.Invoke(state);
             }
         }
 

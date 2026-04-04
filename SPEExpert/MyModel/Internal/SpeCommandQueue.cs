@@ -84,8 +84,9 @@ namespace SPEExpert.MyModel.Internal
             Logger.LogVerbose(ModuleName, $"Queued operate toggle (want {(operate ? "OPER" : "STBY")}, was {(isOperate ? "OPER" : "STBY")})");
         }
 
-        public void SendPriorityCommand(AmpCommand command)
+        public void SendPriorityCommand(AmpCommand command, AmpOperateState currentState)
         {
+            _ = currentState;
             switch (command)
             {
                 case AmpCommand.TX:
@@ -95,6 +96,25 @@ namespace SPEExpert.MyModel.Internal
                         "Software PTT (AmpCommand) is not mapped to SPE binary commands in this build; use RF/hardware PTT or extend SpeCommandQueue per SPE documentation.");
                     break;
             }
+        }
+
+        /// <summary>
+        /// Re-initializes the SPE link from the bridge (same as a status poll; no $KEY protocol).
+        /// </summary>
+        public Task InitializeDeviceAsync()
+        {
+            if (_connection.IsConnected)
+                _connection.Send(SpeProtocol.StatusPoll);
+            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Template parity: sample hardware releases PTT when the radio disconnects. SPE
+        /// typically uses hardware PTT; no binary RX command is sent here.
+        /// </summary>
+        public void ForceReleasesPtt()
+        {
+            Logger.LogVerbose(ModuleName, "ForceReleasesPtt (no software PTT mapping for SPE serial)");
         }
 
         public void SetFrequencyKhz(int frequencyKhz)

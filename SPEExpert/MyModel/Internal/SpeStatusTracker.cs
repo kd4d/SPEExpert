@@ -92,6 +92,26 @@ namespace SPEExpert.MyModel.Internal
             }
         }
 
+        /// <summary>
+        /// Keys for the Device Control panel and /device WebSocket when a control definition is
+        /// provided. SPE Expert uses binary commands; this plugin exposes <see cref="GetDeviceData"/>
+        /// for WebSocket consumers and returns null from <c>GetDeviceControlDefinition()</c>.
+        /// </summary>
+        public Dictionary<string, object> GetDeviceData()
+        {
+            lock (_lock)
+            {
+                return new Dictionary<string, object>
+                {
+                    ["ON"] = AmpState != AmpOperateState.Unknown && AmpState != AmpOperateState.Standby ? 1 : 0,
+                    ["OS"] = AmpState == AmpOperateState.Operate || AmpState == AmpOperateState.Transmit ? 1 : 0,
+                    ["FL"] = FaultCode > 0 ? 1 : 0,
+                    ["FaultDesc"] = FaultCode > 0 ? $"Fault code {FaultCode}" : string.Empty,
+                    ["BN"] = BandNumber
+                };
+            }
+        }
+
         public Dictionary<MeterType, MeterReading> GetMeterReadings()
         {
             lock (_lock)

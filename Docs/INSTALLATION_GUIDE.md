@@ -141,8 +141,18 @@ Use this when you do **not** have SPE hardware: a virtual pair connects **SpeEmu
      Disabling test signing later: `bcdedit.exe -set TESTSIGNING OFF` (then reboot). Enabling test signing reduces boot security guarantees; use only if you accept that tradeoff for local development. Some community builds advertise **signed** drivers for newer Windows builds — check the SourceForge **Files** and **Discussion** sections if the default installer fails to load the driver (e.g. Code 52 in Device Manager).
 3. After installation, you usually get **one pair** with internal names **CNCA0** and **CNCB0** (data written to one is read from the other). The installer may also offer **COM#**-style names via the **Ports class**; see below.
 4. **Rename ports to COM numbers (recommended)** so PgTgBridge and the emulator can use familiar names like **COM10** and **COM11**:
-   - Open the **Setup Command Prompt** shortcut from the Start Menu (under com0com), **as Administrator**.
-   - Example (assigns **COM8** and **COM9** — pick numbers not used by real hardware):
+   - Open the **Setup Command Prompt** shortcut from the Start Menu (under com0com), **as Administrator**.  
+     That shortcut sets the working directory to the folder that contains **`com0com.inf`** (usually **`C:\Program Files (x86)\com0com`**).  
+     If you run **`setupc.exe`** yourself (or type `install - -`), **cd to that folder first**. Running **`setupc`** from another directory (for example your git repo) produces **`SetupOpenInfFile(...\com0com.inf)` ERROR: 2 — The system cannot find the file specified** because Windows looks for **`com0com.inf` in the current directory**.
+   - From PowerShell (Administrator), you can use: **`Set-Location "${env:ProgramFiles(x86)}\com0com"`** then run **`.\setupc.exe`** (see also **`scripts\Com0com-SetupCommandPrompt.ps1`** in this repo).
+   - Example (assigns **COM8** and **COM9** — pick numbers not used by real hardware).  
+     In **PowerShell**, you must run **`setupc.exe`** — a bare **`change`** command is Windows **`CHANGE.EXE`** (terminal services), not com0com:
+     ```powershell
+     .\setupc.exe change CNCA1 PortName=COM8
+     .\setupc.exe change CNCB1 PortName=COM9
+     ```
+     Use **CNCA0** / **CNCB0** if that is the pair from `list` (your pair may be **CNCA1** / **CNCB1** after `install - -`).  
+     In the Start Menu **Setup Command Prompt** (com0com), you type **`change`** only (that shell forwards to **`setupc`**):
      ```text
      change CNCA0 PortName=COM8
      change CNCB0 PortName=COM9
@@ -184,6 +194,7 @@ The emulator responds to the binary **status poll** pattern with a synthetic CSV
 | **No status / no meters** | Baud rate matches both ends; COM port not open in another app; for hardware, cable and SPE serial/USB mode per manual. |
 | **Permission denied on COM** | Close other programs using the port; run emulator once per port. |
 | **com0com driver / Code 52 / port missing** | Driver blocked by Windows (signing, Secure Boot). See **section 6.1** (test signing, SourceForge discussion, or an alternative virtual serial pair). |
+| **`SetupOpenInfFile(...\com0com.inf)` ERROR: 2** | **`setupc`** was run with the wrong **current directory**. **`cd`** to **`C:\Program Files (x86)\com0com`** (or use the Start Menu **Setup Command Prompt** / **`scripts\Com0com-SetupCommandPrompt.ps1`**) before **`install`** / **`change`**. |
 
 For protocol details (command bytes, CSV fields), see **`SPE_PROTOCOL.md`**.
 
