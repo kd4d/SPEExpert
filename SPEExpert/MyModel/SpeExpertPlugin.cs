@@ -278,7 +278,11 @@ namespace SPEExpert.MyModel
             if (_statusTracker == null) return;
 
             if (!SpeCsvStatusParser.TryParse(line, out var parsed))
+            {
+                var preview = line.Length <= 160 ? line : line.Substring(0, 160) + "…";
+                Logger.LogVerbose(ModuleName, $"CSV parse failed (len={line.Length}): {preview}");
                 return;
+            }
 
             bool changed = _statusTracker.ApplyParse(parsed);
             if (changed)

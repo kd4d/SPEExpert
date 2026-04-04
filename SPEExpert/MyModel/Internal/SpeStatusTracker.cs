@@ -116,16 +116,13 @@ namespace SPEExpert.MyModel.Internal
         {
             lock (_lock)
             {
-                bool isTransmitting = RadioPtt || IsPtt;
-                double fwd = isTransmitting ? ForwardPower : 0;
-                double swr = isTransmitting ? SWR : 1.0;
-                double rl = isTransmitting ? ReturnLoss : 99;
-
+                // Use CSV-reported values as-is. (Gating on "transmit" forced 0 W / 1.0 SWR in RX and
+                // many UIs showed blank meters; SpeEmulator uses R in field 3 without --tx.)
                 return new Dictionary<MeterType, MeterReading>
                 {
-                    [MeterType.ForwardPower] = new MeterReading(MeterType.ForwardPower, fwd, MeterUnits.Watts),
-                    [MeterType.SWR] = new MeterReading(MeterType.SWR, swr, MeterUnits.SWR),
-                    [MeterType.ReturnLoss] = new MeterReading(MeterType.ReturnLoss, rl, MeterUnits.Db),
+                    [MeterType.ForwardPower] = new MeterReading(MeterType.ForwardPower, ForwardPower, MeterUnits.Watts),
+                    [MeterType.SWR] = new MeterReading(MeterType.SWR, SWR, MeterUnits.SWR),
+                    [MeterType.ReturnLoss] = new MeterReading(MeterType.ReturnLoss, ReturnLoss, MeterUnits.Db),
                     [MeterType.Temperature] = new MeterReading(MeterType.Temperature, Temperature, MeterUnits.DegreesC),
                     [MeterType.TunerForwardPower] = new MeterReading(MeterType.TunerForwardPower, 0, MeterUnits.Watts),
                     [MeterType.TunerSWR] = new MeterReading(MeterType.TunerSWR, 1.0, MeterUnits.SWR),
